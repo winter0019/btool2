@@ -1,0 +1,368 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { AICharacter } from './AICharacter';
+import { Question, getAIFeedback, generateSpeech, analyzeStudentState, StudentAnalysis } from '../services/gemini';
+import { playBase64Audio } from '../utils/audio';
+import { CheckCircle2, XCircle, Mic, ArrowRight, Trophy, Camera, User } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { cn, stripMarkdown } from '../utils';
+
+interface QuizSessionProps {
+  subject: string;
+  questions: Question[];
+  studentName: string;
+  teacher: any;
+  onComplete: (
+    score: number, 
+    feedback: string, 
+    smartScore?: number, 
+    avgConfidence?: number, 
+    primaryEmotion?: string
+  ) => void;
+}
+
+export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, studentName, teacher, onComplete }) => {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
+  const [score, setScore] = useState(0);
+  const [isListening, setIsListening] = useState(false);
+  const [showExplanation, setShowExplanation] = useState(false);
+  const [startTime, setStartTime] = useState(Date.now());
+  const [responses, setResponses] = useState<any[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [studentAnalyses, setStudentAnalyses] = useState<StudentAnalysis[]>([]);
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const currentQuestion = questions[currentIndex];
+
+  const speak = async (text: string, mood: string = 'warm') => {
+    if (isPlaying) return;
+    setIsPlaying(true);
+    
+    const cleanText = stripMarkdown(text);
+    const base64Audio = await generateSpeech(cleanText, teacher.personality, mood);
+    
+    if (base64Audio) {
+      try {
+        await playBase64Audio(base64Audio);
+        setIsPlaying(false);
+      } catch (e) {
+        console.error('Web Audio API failed, falling back to basic Audio element', e);
+        const audio = new Audio(`data:audio/wav;base64,${base64Audio}`);
+        audio.onended = () => setIsPlaying(false);
+        audio.onerror = () => {
+          console.error('Audio element failed, falling back to browser TTS');
+          fallbackToBrowserTTS(cleanText);
+        };
+        audio.play().catch(() => fallbackToBrowserTTS(cleanText));
+      }
+    } else {
+      fallbackToBrowserTTS(cleanText);
+    }
+  };
+
+  const fallbackToBrowserTTS = (text: string) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.9;
+    utterance.onend = () => setIsPlaying(false);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  useEffect(() => {
+    if (currentQuestion) {
+      speak(currentQuestion.text, 'question');
+      setStartTime(Date.now());
+      // Capture student state at the start of each question
+      setTimeout(captureStudentState, 2000);
+    }
+  }, [currentIndex, currentQuestion]);
+
+  useEffect(() => {
+    startCamera();
+    return () => {
+      if (videoRef.current?.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        setCameraActive(true);
+      }
+    } catch (err) {
+      console.error("Error accessing camera:", err);
+      setCameraActive(false);
+    }
+  };
+
+  const captureStudentState = async () => {
+    if (!videoRef.current || !canvasRef.current || !cameraActive) return;
+
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const base64Image = canvas.toDataURL('image/jpeg', 0.5).split(',')[1];
+
+    const analysis = await analyzeStudentState(base64Image);
+    setStudentAnalyses(prev => [...prev, analysis]);
+  };
+
+  const handleOptionClick = (option: string) => {
+    if (selectedOption) return;
+    
+    setSelectedOption(option);
+    const correct = option === currentQuestion.correctAnswer;
+    setIsCorrect(correct);
+    
+    const responseTime = Date.now() - startTime;
+    
+    // Capture state again during the answer
+    captureStudentState();
+
+    setResponses(prev => [...prev, {
+      questionId: currentQuestion.id,
+      correct,
+      responseTime,
+      option
+    }]);
+
+    if (correct) {
+      setScore(prev => prev + 1);
+      const praises = [
+        "Excellent! That is correct.",
+        "Well done! You got it right!",
+        "Perfect! You are doing great!",
+        "Correct! I am so proud of you!"
+      ];
+      speak(praises[Math.floor(Math.random() * praises.length)], 'excited');
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 }
+      });
+    } else {
+      const encouragements = [
+        "Good try! Let me explain.",
+        "Not quite, but you are learning! Here is why.",
+        "Almost! Let's look at the correct answer together.",
+        "Don't worry, mistakes help us learn! Here is the explanation."
+      ];
+      speak(encouragements[Math.floor(Math.random() * encouragements.length)], 'calm');
+    }
+    
+    setShowExplanation(true);
+
+    // Automated transition after 4 seconds
+    setTimeout(() => {
+      nextQuestion();
+    }, 4000);
+  };
+
+  const nextQuestion = async () => {
+    if (currentIndex < questions.length - 1) {
+      setCurrentIndex(prev => prev + 1);
+      setSelectedOption(null);
+      setIsCorrect(null);
+      setShowExplanation(false);
+    } else {
+      // Calculate final metrics including "IQ" (Smart Score)
+      const avgConfidence = studentAnalyses.length > 0 
+        ? Math.round(studentAnalyses.reduce((acc, curr) => acc + curr.confidence, 0) / studentAnalyses.length)
+        : 70;
+      
+      const emotions = studentAnalyses.map(a => a.emotion);
+      const primaryEmotion = emotions.length > 0 
+        ? emotions.sort((a,b) => emotions.filter(v => v===a).length - emotions.filter(v => v===b).length).pop() 
+        : "Happy";
+
+      const accuracy = (score / questions.length) * 100;
+      const smartScore = Math.round((accuracy * 0.6) + (avgConfidence * 0.4));
+
+      const results = { 
+        subject, 
+        score, 
+        total: questions.length, 
+        responses, 
+        analyses: studentAnalyses,
+        smartScore
+      };
+
+      const feedback = await getAIFeedback(results, studentName, teacher);
+      onComplete(score, feedback, smartScore, avgConfidence, primaryEmotion);
+    }
+  };
+
+  const startListening = () => {
+    if (!('webkitSpeechRecognition' in window)) {
+      alert("Speech recognition not supported in this browser.");
+      return;
+    }
+    
+    setIsListening(true);
+    // @ts-ignore
+    const recognition = new webkitSpeechRecognition();
+    recognition.lang = 'en-NG';
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript.toLowerCase();
+      const matchedOption = currentQuestion.options.find(opt => 
+        transcript.includes(opt.toLowerCase())
+      );
+      if (matchedOption) {
+        handleOptionClick(matchedOption);
+      }
+      setIsListening(false);
+    };
+    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => setIsListening(false);
+    recognition.start();
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto p-6 flex flex-col gap-8">
+      <div className="flex justify-between items-center">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 bg-accent rounded-full border-4 border-slate-900 flex items-center justify-center font-bold">
+            {currentIndex + 1}
+          </div>
+          <h2 className="text-2xl font-bold font-display">{subject} Quiz</h2>
+        </div>
+        <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-full border-4 border-slate-900">
+          <Trophy className="text-yellow-500" />
+          <span className="font-bold">{score} / {questions.length}</span>
+        </div>
+      </div>
+
+      <div className="grid md:grid-cols-[1fr_2fr] gap-8 items-start">
+        <div className="flex flex-col gap-4 sticky top-6">
+          {/* AI Teacher Preview */}
+          <div className="relative w-full aspect-square bg-slate-900 rounded-3xl border-8 border-slate-800 overflow-hidden shadow-xl">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
+            <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
+              <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+              <span className="text-white text-[10px] font-bold uppercase tracking-widest">Teacher</span>
+            </div>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <AICharacter 
+                config={teacher}
+                mood={isPlaying ? 'talking' : (selectedOption ? (isCorrect ? 'happy' : 'thinking') : 'happy')} 
+              />
+            </div>
+          </div>
+
+          {/* Student Camera Preview */}
+          <div className="relative w-full aspect-video bg-slate-800 rounded-2xl border-4 border-slate-700 overflow-hidden shadow-lg group">
+            {!cameraActive ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2">
+                <Camera size={32} />
+                <span className="text-xs font-bold">Camera Off</span>
+              </div>
+            ) : (
+              <>
+                <video 
+                  ref={videoRef} 
+                  autoPlay 
+                  playsInline 
+                  muted 
+                  className="w-full h-full object-cover mirror"
+                />
+                <div className="absolute bottom-2 left-2 z-20 flex items-center gap-2 bg-black/40 px-2 py-1 rounded-full backdrop-blur-sm">
+                  <User size={12} className="text-white" />
+                  <span className="text-white text-[10px] font-bold uppercase tracking-widest">{studentName}</span>
+                </div>
+                {studentAnalyses.length > 0 && (
+                  <div className="absolute top-2 right-2 z-20 bg-accent/90 text-slate-900 px-2 py-1 rounded-lg text-[10px] font-bold shadow-lg animate-in fade-in slide-in-from-top-1">
+                    Emotion: {studentAnalyses[studentAnalyses.length - 1].emotion}
+                  </div>
+                )}
+              </>
+            )}
+            <canvas ref={canvasRef} className="hidden" />
+          </div>
+
+          <div className="cartoon-card p-4 bg-white text-sm italic w-full text-center">
+            "I'm watching your progress, {studentName}!"
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <motion.div 
+            key={currentIndex}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="cartoon-card p-8 bg-white"
+          >
+            <p className="text-2xl font-medium mb-8">{currentQuestion.text}</p>
+            
+            <div className="grid grid-cols-1 gap-4">
+              {currentQuestion.options.map((option) => (
+                <button
+                  key={option}
+                  onClick={() => handleOptionClick(option)}
+                  disabled={!!selectedOption}
+                  className={cn(
+                    "cartoon-button text-left transition-all",
+                    selectedOption === option 
+                      ? (isCorrect ? "bg-green-400" : "bg-red-400")
+                      : "bg-white hover:bg-slate-50",
+                    selectedOption && option === currentQuestion.correctAnswer && !isCorrect && "bg-green-200"
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span>{option}</span>
+                    {selectedOption === option && (
+                      isCorrect ? <CheckCircle2 /> : <XCircle />
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+
+          <AnimatePresence>
+            {showExplanation && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="cartoon-card p-6 bg-accent/20 border-accent"
+              >
+                <p className="font-bold mb-2">{teacher.name} says:</p>
+                <p>{currentQuestion.explanation}</p>
+                <button 
+                  onClick={nextQuestion}
+                  className="cartoon-button bg-primary text-white mt-4 flex items-center gap-2 ml-auto"
+                >
+                  Next Question <ArrowRight />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {!selectedOption && (
+            <button
+              onClick={startListening}
+              className={cn(
+                "cartoon-button self-center flex items-center gap-2",
+                isListening ? "bg-red-500 text-white animate-pulse" : "bg-secondary text-white"
+              )}
+            >
+              <Mic /> {isListening ? "Listening..." : "Answer with Voice"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

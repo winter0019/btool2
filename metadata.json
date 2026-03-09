@@ -1,0 +1,5 @@
+{
+  "name": "NaijaSmart Kids",
+  "description": "An AI-powered interactive learning platform for Nigerian primary school students featuring a friendly cartoon teacher, real-time quizzes, and cultural education.",
+  "requestFramePermissions": ["microphone", "camera"]
+}
