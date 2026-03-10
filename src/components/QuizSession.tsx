@@ -27,59 +27,72 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
   const [score, setScore] = useState(0);
   const [isListening, setIsListening] = useState(false);
+  const [transcription, setTranscription] = useState("");
   const [showExplanation, setShowExplanation] = useState(false);
   const [startTime, setStartTime] = useState(Date.now());
   const [responses, setResponses] = useState<any[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [studentAnalyses, setStudentAnalyses] = useState<StudentAnalysis[]>([]);
   const [cameraActive, setCameraActive] = useState(false);
+  const [answeringMode, setAnsweringMode] = useState<'touch' | 'voice'>('touch');
+  const [isAutoListening, setIsAutoListening] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const currentQuestion = questions[currentIndex];
 
-  const speak = async (text: string, mood: string = 'warm') => {
+  const speak = async (text: string, mood: string = 'warm', autoListen: boolean = false) => {
     if (isPlaying) return;
     setIsPlaying(true);
     
     const cleanText = stripMarkdown(text);
     const base64Audio = await generateSpeech(cleanText, teacher.personality, mood);
     
+    const onEnd = () => {
+      setIsPlaying(false);
+      if (autoListen && answeringMode === 'voice' && !selectedOption) {
+        startListening();
+      }
+    };
+
     if (base64Audio) {
       try {
         await playBase64Audio(base64Audio);
-        setIsPlaying(false);
+        onEnd();
       } catch (e) {
         console.error('Web Audio API failed, falling back to basic Audio element', e);
         const audio = new Audio(`data:audio/wav;base64,${base64Audio}`);
-        audio.onended = () => setIsPlaying(false);
+        audio.onended = onEnd;
         audio.onerror = () => {
           console.error('Audio element failed, falling back to browser TTS');
-          fallbackToBrowserTTS(cleanText);
+          fallbackToBrowserTTS(cleanText, onEnd);
         };
-        audio.play().catch(() => fallbackToBrowserTTS(cleanText));
+        audio.play().catch(() => fallbackToBrowserTTS(cleanText, onEnd));
       }
     } else {
-      fallbackToBrowserTTS(cleanText);
+      fallbackToBrowserTTS(cleanText, onEnd);
     }
   };
 
-  const fallbackToBrowserTTS = (text: string) => {
+  const fallbackToBrowserTTS = (text: string, onEnd?: () => void) => {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 0.9;
-    utterance.onend = () => setIsPlaying(false);
+    utterance.onend = () => {
+      setIsPlaying(false);
+      if (onEnd) onEnd();
+    };
     window.speechSynthesis.speak(utterance);
   };
 
   useEffect(() => {
     if (currentQuestion) {
-      speak(currentQuestion.text, 'question');
+      speak(currentQuestion.text, 'question', true);
       setStartTime(Date.now());
       // Capture student state at the start of each question
       setTimeout(captureStudentState, 2000);
     }
-  }, [currentIndex, currentQuestion]);
+  }, [currentIndex, currentQuestion, answeringMode]);
 
   useEffect(() => {
     startCamera();
@@ -94,23 +107,40 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     try {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
+        // Small delay to ensure hardware is released
+        await new Promise(resolve => setTimeout(resolve, 200));
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({ 
+      // Try ideal constraints first
+      const constraints = { 
         video: { 
           facingMode: 'user',
           width: { ideal: 640 },
           height: { ideal: 480 }
         } 
-      });
+      };
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (e: any) {
+        console.warn("Ideal camera constraints failed, trying simple constraints:", e);
+        // Fallback to simplest constraints
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
       
       streamRef.current = stream;
       setCameraActive(true);
     } catch (err: any) {
       console.error("Error accessing camera:", err);
       setCameraActive(false);
+      
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         alert("Camera access was denied. Please allow camera access in your browser settings to see yourself and get AI feedback!");
+      } else if (err.name === 'NotReadableError' || err.name === 'AbortError') {
+        alert("Your camera is already being used by another app. Please close other apps using the camera and try again!");
+      } else {
+        alert("We couldn't start your camera. Please check your connection and try again!");
       }
     }
   };
@@ -231,31 +261,35 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     }
     
     setIsListening(true);
+    setTranscription("");
     // @ts-ignore
     const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
     recognition.lang = 'en-NG';
     recognition.continuous = false;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
 
     recognition.onresult = (event: any) => {
       const transcript = event.results[0][0].transcript.toLowerCase();
+      setTranscription(transcript);
       console.log("Voice transcript:", transcript);
       
-      const matchedOption = currentQuestion.options.find(opt => 
-        transcript.includes(opt.toLowerCase())
-      );
-      
-      if (matchedOption) {
-        handleOptionClick(matchedOption);
-      } else {
-        // Try to match by index (e.g., "first one", "option one")
-        const numberWords = ['one', 'two', 'three', 'four'];
-        const index = numberWords.findIndex(word => transcript.includes(word));
-        if (index !== -1 && currentQuestion.options[index]) {
-          handleOptionClick(currentQuestion.options[index]);
+      if (event.results[0].isFinal) {
+        const matchedOption = currentQuestion.options.find(opt => 
+          transcript.includes(opt.toLowerCase())
+        );
+        
+        if (matchedOption) {
+          handleOptionClick(matchedOption);
+        } else {
+          // Try to match by index (e.g., "first one", "option one")
+          const numberWords = ['one', 'two', 'three', 'four'];
+          const index = numberWords.findIndex(word => transcript.includes(word));
+          if (index !== -1 && currentQuestion.options[index]) {
+            handleOptionClick(currentQuestion.options[index]);
+          }
         }
+        setIsListening(false);
       }
-      setIsListening(false);
     };
 
     recognition.onerror = (event: any) => {
@@ -276,7 +310,29 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
           <div className="w-12 h-12 bg-accent rounded-full border-4 border-slate-900 flex items-center justify-center font-bold">
             {currentIndex + 1}
           </div>
-          <h2 className="text-2xl font-bold font-display">{subject} Quiz</h2>
+          <div>
+            <h2 className="text-2xl font-bold font-display">{subject} Quiz</h2>
+            <div className="flex gap-2 mt-1">
+              <button 
+                onClick={() => setAnsweringMode('touch')}
+                className={cn(
+                  "text-[10px] px-2 py-0.5 rounded-full border-2 border-slate-900 font-bold transition-all",
+                  answeringMode === 'touch' ? "bg-secondary text-white" : "bg-white"
+                )}
+              >
+                Touch Mode
+              </button>
+              <button 
+                onClick={() => setAnsweringMode('voice')}
+                className={cn(
+                  "text-[10px] px-2 py-0.5 rounded-full border-2 border-slate-900 font-bold transition-all",
+                  answeringMode === 'voice' ? "bg-primary text-white" : "bg-white"
+                )}
+              >
+                Voice Mode
+              </button>
+            </div>
+          </div>
         </div>
         <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-full border-4 border-slate-900">
           <Trophy className="text-yellow-500" />
@@ -341,7 +397,11 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
           </div>
 
           <div className="cartoon-card p-4 bg-white text-sm italic w-full text-center">
-            "I'm watching your progress, {studentName}!"
+            {answeringMode === 'voice' ? (
+              <p className="text-primary font-bold animate-pulse">"I'm listening for your voice, {studentName}!"</p>
+            ) : (
+              <p>"I'm watching your progress, {studentName}!"</p>
+            )}
           </div>
         </div>
 
@@ -398,16 +458,41 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
             )}
           </AnimatePresence>
 
-          {!selectedOption && (
+          {!selectedOption && answeringMode === 'touch' && (
             <button
               onClick={startListening}
               className={cn(
-                "cartoon-button self-center flex items-center gap-2",
+                "cartoon-button self-center flex flex-col items-center gap-2 min-w-[200px]",
                 isListening ? "bg-red-500 text-white animate-pulse" : "bg-secondary text-white"
               )}
             >
-              <Mic /> {isListening ? "Listening..." : "Answer with Voice"}
+              <div className="flex items-center gap-2">
+                <Mic /> {isListening ? "Listening..." : "Answer with Voice"}
+              </div>
+              {isListening && transcription && (
+                <p className="text-[10px] italic opacity-80">"{transcription}"</p>
+              )}
             </button>
+          )}
+
+          {!selectedOption && answeringMode === 'voice' && (
+            <div className="flex flex-col items-center gap-2">
+              <div className={cn(
+                "w-16 h-16 rounded-full flex items-center justify-center transition-all",
+                isListening ? "bg-red-500 text-white animate-ping" : "bg-slate-200 text-slate-400"
+              )}>
+                <Mic size={32} />
+              </div>
+              <p className="text-xs font-bold text-slate-500">
+                {isListening ? (transcription || "Speak now...") : "Waiting for you to speak..."}
+              </p>
+              <button 
+                onClick={startListening}
+                className="text-[10px] underline text-slate-400"
+              >
+                Click if I'm not hearing you
+              </button>
+            </div>
           )}
         </div>
       </div>
