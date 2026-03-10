@@ -19,6 +19,26 @@ export interface Question {
   visualHint?: string;
 }
 
+async function callWithRetry(fn: () => Promise<any>, maxRetries = 3, initialDelay = 2000) {
+  let lastError: any;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      const is429 = error?.message?.includes('429') || error?.status === 429;
+      if (is429 && i < maxRetries - 1) {
+        const delay = initialDelay * Math.pow(2, i);
+        console.warn(`Gemini API 429 (Quota Exceeded). Retrying in ${delay}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
 export async function generateLesson(subject: string, studentName: string, teacher: any): Promise<string> {
   const prompt = `Act as ${teacher.name}, a ${teacher.personality} Nigerian primary school teacher. 
   The student's name is ${studentName}.
@@ -28,12 +48,16 @@ export async function generateLesson(subject: string, studentName: string, teach
   Make it sound like you are talking to them in person.
   End with "Are you ready for a quick quiz, ${studentName}? Oya, let's go!"`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
-    contents: prompt,
-  });
-
-  return response.text || `Let's learn something new today, ${studentName}!`;
+  try {
+    const response = await callWithRetry(() => ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: prompt,
+    }));
+    return response.text || `Let's learn something new today, ${studentName}!`;
+  } catch (error) {
+    console.error("Error generating lesson:", error);
+    return `Let's learn something new today, ${studentName}!`;
+  }
 }
 
 export async function generateQuiz(subject: string, studentName: string, level: number = 1): Promise<Question[]> {
@@ -42,33 +66,32 @@ export async function generateQuiz(subject: string, studentName: string, level: 
   Include cultural context where appropriate.
   Each question should have 4 options and a clear, encouraging explanation.`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            id: { type: Type.STRING },
-            text: { type: Type.STRING },
-            options: { type: Type.ARRAY, items: { type: Type.STRING } },
-            correctAnswer: { type: Type.STRING },
-            explanation: { type: Type.STRING },
-            visualHint: { type: Type.STRING },
+  try {
+    const response = await callWithRetry(() => ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              text: { type: Type.STRING },
+              options: { type: Type.ARRAY, items: { type: Type.STRING } },
+              correctAnswer: { type: Type.STRING },
+              explanation: { type: Type.STRING },
+              visualHint: { type: Type.STRING },
+            },
+            required: ["id", "text", "options", "correctAnswer", "explanation"],
           },
-          required: ["id", "text", "options", "correctAnswer", "explanation"],
         },
       },
-    },
-  });
-
-  try {
+    }));
     return JSON.parse(response.text);
-  } catch (e) {
-    console.error("Failed to parse quiz JSON", e);
+  } catch (error) {
+    console.error("Error generating quiz:", error);
     return [];
   }
 }
@@ -81,12 +104,16 @@ export async function getAIFeedback(results: any, studentName: string, teacher: 
   Highlight their strengths and gently suggest what to practice next. 
   Use a conversational, supportive tone with a bit of Nigerian flair (like "Well done, my pikin!" or "You try well well!").`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
-    contents: prompt,
-  });
-
-  return response.text || "Great job today! Keep learning!";
+  try {
+    const response = await callWithRetry(() => ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: prompt,
+    }));
+    return response.text || "Great job today! Keep learning!";
+  } catch (error) {
+    console.error("Error getting feedback:", error);
+    return "Great job today! Keep learning!";
+  }
 }
 
 const speechCache = new Map<string, string>();
@@ -118,7 +145,7 @@ export async function generateSpeech(text: string, personality: string, mood: st
   const styledText = moodPrompts[mood] || moodPrompts.warm;
 
   try {
-    const response = await ai.models.generateContent({
+    const response = await callWithRetry(() => ai.models.generateContent({
       model: "gemini-2.5-flash-preview-tts",
       contents: [{ parts: [{ text: styledText }] }],
       config: {
@@ -129,7 +156,7 @@ export async function generateSpeech(text: string, personality: string, mood: st
           },
         },
       },
-    });
+    }));
 
     const audioData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (audioData) {
@@ -166,36 +193,35 @@ export async function analyzeStudentState(base64Image: string): Promise<StudentA
   Provide a very brief summary (1 sentence).
   Return as JSON.`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
-    contents: [
-      {
-        inlineData: {
-          mimeType: "image/jpeg",
-          data: base64Image,
-        },
-      },
-      { text: prompt },
-    ],
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          emotion: { type: Type.STRING },
-          confidence: { type: Type.NUMBER },
-          focus: { type: Type.NUMBER },
-          summary: { type: Type.STRING },
-        },
-        required: ["emotion", "confidence", "focus", "summary"],
-      },
-    },
-  });
-
   try {
+    const response = await callWithRetry(() => ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: [
+        {
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: base64Image,
+          },
+        },
+        { text: prompt },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            emotion: { type: Type.STRING },
+            confidence: { type: Type.NUMBER },
+            focus: { type: Type.NUMBER },
+            summary: { type: Type.STRING },
+          },
+          required: ["emotion", "confidence", "focus", "summary"],
+        },
+      },
+    }));
     return JSON.parse(response.text);
-  } catch (e) {
-    console.error("Failed to parse student analysis JSON", e);
+  } catch (error) {
+    console.error("Error analyzing student state:", error);
     return { emotion: "neutral", confidence: 50, focus: 50, summary: "Analysis unavailable." };
   }
 }

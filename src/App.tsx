@@ -11,7 +11,7 @@ import { AchievementBoard } from './components/AchievementBoard';
 import { Dashboard } from './components/Dashboard';
 import { generateQuiz, generateLesson } from './services/gemini';
 import { UserProfile, DEFAULT_TEACHER, ACHIEVEMENTS_LIST, TeacherAvatar, UserRole } from './types';
-import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy } from 'lucide-react';
+import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy, XCircle } from 'lucide-react';
 import { cn } from './utils';
 
 type AppState = 'SETUP' | 'HOME' | 'LOADING' | 'LESSON' | 'QUIZ' | 'REPORT' | 'DASHBOARD';
@@ -38,6 +38,7 @@ export default function App() {
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const [lessonContent, setLessonContent] = useState<string>('');
   const [questions, setQuestions] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ 
     score: number; 
     feedback: string;
@@ -79,16 +80,26 @@ export default function App() {
   const startLesson = async (subject: string) => {
     setSelectedSubject(subject);
     setState('LOADING');
+    setError(null);
     try {
       const [content, quizQuestions] = await Promise.all([
         generateLesson(subject, user.name, user.currentTeacher),
         generateQuiz(subject, user.name)
       ]);
+      
+      if (quizQuestions.length === 0) {
+        throw new Error("Could not generate quiz questions. Please try again.");
+      }
+      
       setLessonContent(content);
       setQuestions(quizQuestions);
       setState('LESSON');
-    } catch (error) {
-      console.error("Error starting lesson:", error);
+    } catch (err: any) {
+      console.error("Error starting lesson:", err);
+      const is429 = err?.message?.includes('429') || err?.status === 429;
+      setError(is429 
+        ? "Wow! So many kids are learning right now that our AI teacher needs a 1-minute break. Please try again in a moment!" 
+        : "Oops! Something went wrong while preparing your lesson. Please try again.");
       setState('HOME');
     }
   };
@@ -217,6 +228,12 @@ export default function App() {
                 <div className="space-y-8">
                   <div className="flex flex-col md:flex-row items-center gap-8 bg-white cartoon-card p-8">
                     <div className="flex-1 space-y-4">
+                      {error && (
+                        <div className="bg-red-50 border-2 border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
+                          <XCircle className="w-5 h-5 flex-shrink-0" />
+                          <p className="text-sm font-bold">{error}</p>
+                        </div>
+                      )}
                       <div className="inline-flex items-center gap-2 bg-accent/30 px-4 py-2 rounded-full border-2 border-slate-900 text-sm font-bold">
                         <Sparkles className="w-4 h-4" /> Welcome back, {user.name}!
                       </div>
