@@ -13,6 +13,7 @@ interface QuizSessionProps {
   studentName: string;
   teacher: any;
   openaiKey?: string;
+  initialMode?: 'touch' | 'voice';
   onComplete: (
     score: number, 
     feedback: string, 
@@ -22,7 +23,7 @@ interface QuizSessionProps {
   ) => void;
 }
 
-export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, studentName, teacher, openaiKey, onComplete }) => {
+export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, studentName, teacher, openaiKey, initialMode = 'touch', onComplete }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
@@ -35,7 +36,7 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   const [isPlaying, setIsPlaying] = useState(false);
   const [studentAnalyses, setStudentAnalyses] = useState<StudentAnalysis[]>([]);
   const [cameraActive, setCameraActive] = useState(false);
-  const [answeringMode, setAnsweringMode] = useState<'touch' | 'voice'>('touch');
+  const [answeringMode, setAnsweringMode] = useState<'touch' | 'voice'>(initialMode);
   const [isAutoListening, setIsAutoListening] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -107,6 +108,14 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
       }
     };
   }, []);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (cameraActive && !selectedOption) {
+      interval = setInterval(captureStudentState, 5000);
+    }
+    return () => clearInterval(interval);
+  }, [cameraActive, selectedOption]);
 
   const startCamera = async () => {
     try {
@@ -219,11 +228,11 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     
     setShowExplanation(true);
 
-    // Automated transition after 3 seconds
+    // Automated transition after 2 seconds (faster for "immediate" feel)
     if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
     nextTimerRef.current = setTimeout(() => {
       nextQuestion();
-    }, 3000);
+    }, 2000);
   };
 
   const nextQuestion = async () => {
@@ -374,6 +383,10 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
 
           {/* Student Camera Preview */}
           <div className="relative w-full aspect-video bg-slate-800 rounded-2xl border-4 border-slate-700 overflow-hidden shadow-lg group">
+            <div className="absolute top-2 left-2 z-30 flex items-center gap-1.5 bg-black/60 px-2 py-1 rounded-full backdrop-blur-md border border-white/10">
+              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+              <span className="text-white text-[9px] font-bold uppercase tracking-wider">Live Perception</span>
+            </div>
             {!cameraActive ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-4 p-4 text-center">
                 <Camera size={32} />
@@ -401,6 +414,20 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
                   <User size={12} className="text-white" />
                   <span className="text-white text-[10px] font-bold uppercase tracking-widest">{studentName}</span>
                 </div>
+                {isListening && (
+                  <div className="absolute inset-0 bg-primary/10 flex items-center justify-center z-10 pointer-events-none">
+                    <div className="flex gap-1 items-end h-8">
+                      {[1, 2, 3, 4, 5].map(i => (
+                        <motion.div
+                          key={i}
+                          animate={{ height: [8, 24, 8] }}
+                          transition={{ repeat: Infinity, duration: 0.5, delay: i * 0.1 }}
+                          className="w-1 bg-primary rounded-full"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {studentAnalyses.length > 0 && (
                   <div className="absolute top-2 right-2 z-20 bg-accent/90 text-slate-900 px-2 py-1 rounded-lg text-[10px] font-bold shadow-lg animate-in fade-in slide-in-from-top-1">
                     Emotion: {studentAnalyses[studentAnalyses.length - 1].emotion}

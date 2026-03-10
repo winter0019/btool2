@@ -11,10 +11,10 @@ import { AchievementBoard } from './components/AchievementBoard';
 import { Dashboard } from './components/Dashboard';
 import { generateQuiz, generateLesson } from './services/gemini';
 import { UserProfile, DEFAULT_TEACHER, ACHIEVEMENTS_LIST, TeacherAvatar, UserRole } from './types';
-import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy, XCircle } from 'lucide-react';
+import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy, XCircle, BookOpen, Mic, MousePointer2, ArrowLeft } from 'lucide-react';
 import { cn } from './utils';
 
-type AppState = 'SETUP' | 'HOME' | 'LOADING' | 'LESSON' | 'QUIZ' | 'REPORT' | 'DASHBOARD';
+type AppState = 'SETUP' | 'HOME' | 'LOADING' | 'LESSON' | 'QUIZ' | 'REPORT' | 'DASHBOARD' | 'MODE_SELECT';
 
 export default function App() {
   const [state, setState] = useState<AppState>('SETUP');
@@ -38,6 +38,8 @@ export default function App() {
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
   const [lessonContent, setLessonContent] = useState<string>('');
   const [questions, setQuestions] = useState<any[]>([]);
+  const [initialQuizMode, setInitialQuizMode] = useState<'touch' | 'voice'>('touch');
+  const [loadingMessage, setLoadingMessage] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<{ 
     score: number; 
@@ -77,30 +79,64 @@ export default function App() {
     setState('HOME');
   };
 
-  const startLesson = async (subject: string) => {
+  const selectSubject = (subject: string) => {
     setSelectedSubject(subject);
+    setState('MODE_SELECT');
+  };
+
+  const startActivity = async (mode: 'LESSON' | 'QUIZ_VOICE' | 'QUIZ_TOUCH') => {
+    if (!selectedSubject) return;
+    
+    setLoadingMessage(mode === 'LESSON' ? 'preparing your lesson' : 'preparing your quiz');
     setState('LOADING');
     setError(null);
+    
     try {
-      const [content, quizQuestions] = await Promise.all([
-        generateLesson(subject, user.name, user.currentTeacher),
-        generateQuiz(subject, user.name)
-      ]);
-      
-      if (quizQuestions.length === 0) {
-        throw new Error("Could not generate quiz questions. Please try again.");
+      if (mode === 'LESSON') {
+        const content = await generateLesson(selectedSubject, user.name, user.currentTeacher);
+        setLessonContent(content);
+        setQuestions([]); // No quiz questions needed yet
+        setState('LESSON');
+      } else {
+        const quizQuestions = await generateQuiz(selectedSubject, user.name);
+        if (quizQuestions.length === 0) {
+          throw new Error("Could not generate quiz questions. Please try again.");
+        }
+        setQuestions(quizQuestions);
+        setInitialQuizMode(mode === 'QUIZ_VOICE' ? 'voice' : 'touch');
+        setState('QUIZ');
       }
-      
-      setLessonContent(content);
-      setQuestions(quizQuestions);
-      setState('LESSON');
     } catch (err: any) {
-      console.error("Error starting lesson:", err);
+      console.error("Error starting activity:", err);
       const is429 = err?.message?.includes('429') || err?.status === 429;
       setError(is429 
         ? "Wow! So many kids are learning right now that our AI teacher needs a 1-minute break. Please try again in a moment!" 
-        : "Oops! Something went wrong while preparing your lesson. Please try again.");
+        : "Oops! Something went wrong. Please try again.");
       setState('HOME');
+    }
+  };
+
+  const startLesson = async (subject: string) => {
+    // Legacy function, now we use selectSubject
+    selectSubject(subject);
+  };
+
+  const handleStartQuizFromLesson = async () => {
+    if (questions.length > 0) {
+      setState('QUIZ');
+    } else {
+      setLoadingMessage('preparing your quiz');
+      setState('LOADING');
+      try {
+        const quizQuestions = await generateQuiz(selectedSubject!, user.name);
+        if (quizQuestions.length === 0) throw new Error("No questions");
+        setQuestions(quizQuestions);
+        setInitialQuizMode('touch');
+        setState('QUIZ');
+      } catch (err) {
+        setError("Could not start quiz. Please try again.");
+        setState('HOME');
+      }
     }
   };
 
@@ -256,7 +292,7 @@ export default function App() {
                         subject={subject.name}
                         icon={subject.icon}
                         color={subject.color}
-                        onClick={() => startLesson(subject.name)}
+                        onClick={() => selectSubject(subject.name)}
                       />
                     ))}
                   </div>
@@ -274,6 +310,62 @@ export default function App() {
             </motion.div>
           )}
 
+          {state === 'MODE_SELECT' && selectedSubject && (
+            <motion.div 
+              key="mode-select"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              className="max-w-4xl mx-auto p-8"
+            >
+              <div className="text-center mb-12">
+                <button 
+                  onClick={() => setState('HOME')}
+                  className="flex items-center gap-2 text-slate-500 hover:text-slate-900 mb-4 font-bold transition-colors"
+                >
+                  <ArrowLeft size={20} /> Back to Subjects
+                </button>
+                <h2 className="text-4xl font-bold font-display mb-4">Choose your activity for {selectedSubject}</h2>
+                <p className="text-slate-500">What would you like to do first?</p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <button 
+                  onClick={() => startActivity('LESSON')}
+                  className="cartoon-card p-8 bg-white hover:border-primary transition-all group"
+                >
+                  <div className="w-20 h-20 bg-primary/10 rounded-2xl border-4 border-slate-900 flex items-center justify-center mb-6 mx-auto group-hover:scale-110 transition-transform">
+                    <BookOpen size={40} className="text-primary" />
+                  </div>
+                  <h3 className="text-2xl font-bold mb-2">Watch Lesson</h3>
+                  <p className="text-sm text-slate-500">Learn something new with {user.currentTeacher.name}!</p>
+                </button>
+
+                <button 
+                  onClick={() => startActivity('QUIZ_TOUCH')}
+                  className="cartoon-card p-8 bg-white hover:border-secondary transition-all group"
+                >
+                  <div className="w-20 h-20 bg-secondary/10 rounded-2xl border-4 border-slate-900 flex items-center justify-center mb-6 mx-auto group-hover:scale-110 transition-transform">
+                    <MousePointer2 size={40} className="text-secondary" />
+                  </div>
+                  <h3 className="text-2xl font-bold mb-2">Touch Quiz</h3>
+                  <p className="text-sm text-slate-500">Test your knowledge with a fun touch quiz!</p>
+                </button>
+
+                <button 
+                  onClick={() => startActivity('QUIZ_VOICE')}
+                  className="cartoon-card p-8 bg-white hover:border-accent transition-all group"
+                >
+                  <div className="w-20 h-20 bg-accent/10 rounded-2xl border-4 border-slate-900 flex items-center justify-center mb-6 mx-auto group-hover:scale-110 transition-transform">
+                    <Mic size={40} className="text-accent" />
+                  </div>
+                  <h3 className="text-2xl font-bold mb-2">Voice Quiz</h3>
+                  <p className="text-sm text-slate-500">Answer questions using only your voice!</p>
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           {state === 'LOADING' && (
             <motion.div 
               key="loading"
@@ -285,9 +377,9 @@ export default function App() {
               <AICharacter mood="thinking" size="lg" config={user.currentTeacher} />
               <div className="text-center space-y-4">
                 <h2 className="text-3xl font-bold font-display animate-pulse">
-                  {user.currentTeacher.name} is preparing your lesson...
+                  {user.currentTeacher.name} is {loadingMessage}...
                 </h2>
-                <p className="text-slate-500">Getting the best questions ready for you, {user.name}!</p>
+                <p className="text-slate-500">Getting everything ready for you, {user.name}!</p>
               </div>
             </motion.div>
           )}
@@ -298,7 +390,7 @@ export default function App() {
                 subject={selectedSubject}
                 content={lessonContent}
                 teacher={user.currentTeacher}
-                onStartQuiz={() => setState('QUIZ')}
+                onStartQuiz={handleStartQuizFromLesson}
               />
             </motion.div>
           )}
@@ -312,6 +404,7 @@ export default function App() {
                 teacher={user.currentTeacher}
                 openaiKey={user.openaiKey}
                 onComplete={handleQuizComplete}
+                initialMode={initialQuizMode}
               />
             </motion.div>
           )}
