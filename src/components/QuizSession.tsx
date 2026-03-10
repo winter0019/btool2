@@ -35,6 +35,7 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   const [cameraActive, setCameraActive] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const currentQuestion = questions[currentIndex];
 
@@ -83,25 +84,43 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   useEffect(() => {
     startCamera();
     return () => {
-      if (videoRef.current?.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
       }
     };
   }, []);
 
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        setCameraActive(true);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
       }
-    } catch (err) {
+
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { 
+          facingMode: 'user',
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        } 
+      });
+      
+      streamRef.current = stream;
+      setCameraActive(true);
+    } catch (err: any) {
       console.error("Error accessing camera:", err);
       setCameraActive(false);
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        alert("Camera access was denied. Please allow camera access in your browser settings to see yourself and get AI feedback!");
+      }
     }
   };
+
+  useEffect(() => {
+    if (cameraActive && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(e => console.error("Error playing video:", e));
+    }
+  }, [cameraActive]);
 
   const captureStudentState = async () => {
     if (!videoRef.current || !canvasRef.current || !cameraActive) return;
@@ -213,19 +232,39 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     
     setIsListening(true);
     // @ts-ignore
-    const recognition = new webkitSpeechRecognition();
+    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
     recognition.lang = 'en-NG';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
     recognition.onresult = (event: any) => {
       const transcript = event.results[0][0].transcript.toLowerCase();
+      console.log("Voice transcript:", transcript);
+      
       const matchedOption = currentQuestion.options.find(opt => 
         transcript.includes(opt.toLowerCase())
       );
+      
       if (matchedOption) {
         handleOptionClick(matchedOption);
+      } else {
+        // Try to match by index (e.g., "first one", "option one")
+        const numberWords = ['one', 'two', 'three', 'four'];
+        const index = numberWords.findIndex(word => transcript.includes(word));
+        if (index !== -1 && currentQuestion.options[index]) {
+          handleOptionClick(currentQuestion.options[index]);
+        }
       }
       setIsListening(false);
     };
-    recognition.onerror = () => setIsListening(false);
+
+    recognition.onerror = (event: any) => {
+      console.error("Speech recognition error:", event.error);
+      setIsListening(false);
+      if (event.error === 'not-allowed') {
+        alert("Microphone access was denied. Please check your browser settings.");
+      }
+    };
     recognition.onend = () => setIsListening(false);
     recognition.start();
   };
@@ -265,9 +304,18 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
           {/* Student Camera Preview */}
           <div className="relative w-full aspect-video bg-slate-800 rounded-2xl border-4 border-slate-700 overflow-hidden shadow-lg group">
             {!cameraActive ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-4 p-4 text-center">
                 <Camera size={32} />
-                <span className="text-xs font-bold">Camera Off</span>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold">Camera is Off</p>
+                  <p className="text-[10px] text-slate-400">We need your camera to see your smart smile!</p>
+                </div>
+                <button 
+                  onClick={startCamera}
+                  className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-[10px] font-bold text-white border border-white/20 transition-all"
+                >
+                  Start Camera
+                </button>
               </div>
             ) : (
               <>

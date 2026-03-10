@@ -19,12 +19,10 @@ export const playBase64Audio = async (base64Data: string): Promise<void> => {
 
     try {
       // Try standard decoding (handles WAV, MP3, etc.)
-      // We slice(0) to pass a copy because decodeAudioData detaches the buffer
       audioBuffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
     } catch (e) {
-      console.warn('decodeAudioData failed, trying raw PCM 24kHz mono fallback', e);
-      
       // Fallback: Assume raw PCM 16-bit mono 24kHz (common for Gemini TTS)
+      // We don't log a warning here because it's a common case for raw PCM
       const int16Array = new Int16Array(arrayBuffer);
       const float32Array = new Float32Array(int16Array.length);
       for (let i = 0; i < int16Array.length; i++) {
