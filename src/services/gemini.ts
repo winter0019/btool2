@@ -186,6 +186,51 @@ export interface StudentAnalysis {
   summary: string;
 }
 
+export async function smartMatchOption(
+  transcript: string, 
+  options: string[], 
+  openaiKey?: string
+): Promise<string | null> {
+  const prompt = `A student said: "${transcript}". 
+  Which of these options were they trying to say? 
+  Options: ${options.join(', ')}.
+  Return ONLY the exact option text that matches best, or "null" if no match is clear.`;
+
+  if (openaiKey) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${openaiKey}`
+        },
+        body: JSON.stringify({
+          model: 'gpt-3.5-turbo',
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0
+        })
+      });
+      const data = await response.json();
+      const result = data.choices[0].message.content.trim();
+      return result === 'null' ? null : result;
+    } catch (error) {
+      console.error("OpenAI matching failed:", error);
+    }
+  }
+
+  // Fallback to Gemini
+  try {
+    const response = await callWithRetry(() => ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: prompt,
+    }));
+    const result = response.text.trim();
+    return result === 'null' ? null : result;
+  } catch (error) {
+    console.error("Gemini matching failed:", error);
+    return null;
+  }
+}
 export async function analyzeStudentState(base64Image: string): Promise<StudentAnalysis> {
   const prompt = `Analyze this student's face during a quiz. 
   Identify their primary emotion (e.g., happy, confused, focused, frustrated, neutral).

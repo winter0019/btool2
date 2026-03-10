@@ -41,6 +41,7 @@ export interface UserProfile {
   currentTeacher: TeacherAvatar;
   quizHistory: QuizResult[];
   role: UserRole;
+  openaiKey?: string;
 }
 
 export const DEFAULT_TEACHER: TeacherAvatar = {

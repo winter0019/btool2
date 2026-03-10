@@ -310,6 +310,7 @@ export default function App() {
                 questions={questions}
                 studentName={user.name}
                 teacher={user.currentTeacher}
+                openaiKey={user.openaiKey}
                 onComplete={handleQuizComplete}
               />
             </motion.div>
@@ -337,6 +338,7 @@ export default function App() {
                 user={user} 
                 role={currentRole} 
                 onSwitchRole={setCurrentRole} 
+                onUpdateUser={(updates) => setUser(prev => ({ ...prev, ...updates }))}
               />
             </motion.div>
           )}

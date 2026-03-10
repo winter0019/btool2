@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AICharacter } from './AICharacter';
-import { Question, getAIFeedback, generateSpeech, analyzeStudentState, StudentAnalysis } from '../services/gemini';
+import { Question, getAIFeedback, generateSpeech, analyzeStudentState, StudentAnalysis, smartMatchOption } from '../services/gemini';
 import { playBase64Audio } from '../utils/audio';
-import { CheckCircle2, XCircle, Mic, ArrowRight, Trophy, Camera, User } from 'lucide-react';
+import { CheckCircle2, XCircle, Mic, ArrowRight, Trophy, Camera, User, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { cn, stripMarkdown } from '../utils';
 
@@ -12,6 +12,7 @@ interface QuizSessionProps {
   questions: Question[];
   studentName: string;
   teacher: any;
+  openaiKey?: string;
   onComplete: (
     score: number, 
     feedback: string, 
@@ -21,7 +22,7 @@ interface QuizSessionProps {
   ) => void;
 }
 
-export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, studentName, teacher, onComplete }) => {
+export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, studentName, teacher, openaiKey, onComplete }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
@@ -288,12 +289,19 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
         if (matchedOption) {
           handleOptionClick(matchedOption);
         } else {
-          // Try to match by index (e.g., "first one", "option one")
-          const numberWords = ['one', 'two', 'three', 'four'];
-          const index = numberWords.findIndex(word => transcript.includes(word));
-          if (index !== -1 && currentQuestion.options[index]) {
-            handleOptionClick(currentQuestion.options[index]);
-          }
+          // Try smart matching if simple match fails
+          smartMatchOption(transcript, currentQuestion.options, openaiKey).then(smartMatch => {
+            if (smartMatch) {
+              handleOptionClick(smartMatch);
+            } else {
+              // Try to match by index (e.g., "first one", "option one")
+              const numberWords = ['one', 'two', 'three', 'four'];
+              const index = numberWords.findIndex(word => transcript.includes(word));
+              if (index !== -1 && currentQuestion.options[index]) {
+                handleOptionClick(currentQuestion.options[index]);
+              }
+            }
+          });
         }
         setIsListening(false);
       }

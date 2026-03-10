@@ -24,7 +24,53 @@ interface DashboardProps {
   onSwitchRole: (role: UserRole) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, role, onSwitchRole }) => {
+export const Dashboard: React.FC<DashboardProps & { onUpdateUser: (updates: Partial<UserProfile>) => void }> = ({ user, role, onSwitchRole, onUpdateUser }) => {
+  const [activeTab, setActiveTab] = React.useState<'DASHBOARD' | 'SETTINGS'>('DASHBOARD');
+  const [tempKey, setTempKey] = React.useState(user.openaiKey || '');
+
+  const handleSaveKey = () => {
+    onUpdateUser({ openaiKey: tempKey });
+    alert("Settings saved!");
+  };
+
+  const renderSettingsView = () => (
+    <div className="space-y-8">
+      <div className="cartoon-card p-8 bg-white">
+        <h3 className="text-2xl font-bold font-display mb-6 flex items-center gap-2">
+          <Settings className="text-primary" /> App Settings
+        </h3>
+        
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <label className="block font-bold text-slate-700">OpenAI API Key (Optional)</label>
+            <p className="text-xs text-slate-500 mb-2">Adding an OpenAI key enables "Smart Voice Matching" for better voice recognition.</p>
+            <div className="flex gap-4">
+              <input 
+                type="password" 
+                value={tempKey}
+                onChange={(e) => setTempKey(e.target.value)}
+                placeholder="sk-..."
+                className="flex-1 px-4 py-2 border-4 border-slate-900 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+              <button 
+                onClick={handleSaveKey}
+                className="cartoon-button bg-primary text-white"
+              >
+                Save Key
+              </button>
+            </div>
+          </div>
+
+          <div className="p-4 bg-accent/10 rounded-xl border-2 border-accent/20">
+            <p className="text-sm font-medium text-slate-700">
+              Your key is stored locally in your browser and is only used for AI features.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   const renderStudentView = () => (
     <div className="space-y-8">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -218,9 +264,31 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, role, onSwitchRole }
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-8">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-        <div>
-          <h2 className="text-4xl font-bold font-display">Dashboard</h2>
-          <p className="text-slate-500">Welcome to your personalized control center.</p>
+        <div className="flex items-center gap-4">
+          <div>
+            <h2 className="text-4xl font-bold font-display">Dashboard</h2>
+            <p className="text-slate-500">Welcome to your personalized control center.</p>
+          </div>
+          <div className="flex bg-white p-1 rounded-2xl border-4 border-slate-900 overflow-hidden ml-4">
+            <button 
+              onClick={() => setActiveTab('DASHBOARD')}
+              className={cn(
+                "px-4 py-2 rounded-xl font-bold text-sm transition-all",
+                activeTab === 'DASHBOARD' ? "bg-slate-900 text-white" : "hover:bg-slate-100"
+              )}
+            >
+              <LayoutDashboard size={18} className="inline mr-2" /> Overview
+            </button>
+            <button 
+              onClick={() => setActiveTab('SETTINGS')}
+              className={cn(
+                "px-4 py-2 rounded-xl font-bold text-sm transition-all",
+                activeTab === 'SETTINGS' ? "bg-slate-900 text-white" : "hover:bg-slate-100"
+              )}
+            >
+              <Settings size={18} className="inline mr-2" /> Settings
+            </button>
+          </div>
         </div>
         
         <div className="flex bg-white p-1 rounded-2xl border-4 border-slate-900 overflow-hidden">
@@ -240,14 +308,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, role, onSwitchRole }
       </div>
 
       <motion.div
-        key={role}
+        key={`${role}-${activeTab}`}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
       >
-        {role === 'STUDENT' && renderStudentView()}
-        {role === 'PARENT' && renderParentView()}
-        {role === 'ADMIN' && renderAdminView()}
+        {activeTab === 'SETTINGS' ? renderSettingsView() : (
+          <>
+            {role === 'STUDENT' && renderStudentView()}
+            {role === 'PARENT' && renderParentView()}
+            {role === 'ADMIN' && renderAdminView()}
+          </>
+        )}
       </motion.div>
     </div>
   );
