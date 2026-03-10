@@ -39,6 +39,7 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const nextTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const currentQuestion = questions[currentIndex];
 
@@ -99,6 +100,9 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop());
+      }
+      if (nextTimerRef.current) {
+        clearTimeout(nextTimerRef.current);
       }
     };
   }, []);
@@ -214,13 +218,16 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
     
     setShowExplanation(true);
 
-    // Automated transition after 4 seconds
-    setTimeout(() => {
+    // Automated transition after 3 seconds
+    if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+    nextTimerRef.current = setTimeout(() => {
       nextQuestion();
-    }, 4000);
+    }, 3000);
   };
 
   const nextQuestion = async () => {
+    if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+    
     if (currentIndex < questions.length - 1) {
       setCurrentIndex(prev => prev + 1);
       setSelectedOption(null);
