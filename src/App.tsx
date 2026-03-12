@@ -8,13 +8,14 @@ import { AICharacter } from './components/AICharacter';
 import { AvatarCustomizer } from './components/AvatarCustomizer';
 import { DailyRewards } from './components/DailyRewards';
 import { AchievementBoard } from './components/AchievementBoard';
+import { FolkTales } from './components/FolkTales';
 import { Dashboard } from './components/Dashboard';
 import { generateQuiz, generateLesson } from './services/gemini';
 import { UserProfile, DEFAULT_TEACHER, ACHIEVEMENTS_LIST, TeacherAvatar, UserRole } from './types';
-import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy, XCircle, BookOpen, Mic, MousePointer2, ArrowLeft } from 'lucide-react';
+import { Sparkles, GraduationCap, User, Settings, LayoutDashboard, Star, Trophy, XCircle, BookOpen, Mic, MousePointer2, ArrowLeft, ArrowRight } from 'lucide-react';
 import { cn } from './utils';
 
-type AppState = 'SETUP' | 'HOME' | 'LOADING' | 'LESSON' | 'QUIZ' | 'REPORT' | 'DASHBOARD' | 'MODE_SELECT';
+type AppState = 'SETUP' | 'HOME' | 'LOADING' | 'LESSON' | 'QUIZ' | 'REPORT' | 'DASHBOARD' | 'MODE_SELECT' | 'FOLK_TALES';
 
 export default function App() {
   const [state, setState] = useState<AppState>('SETUP');
@@ -285,17 +286,36 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {SUBJECT_CONFIG.map((subject) => (
-                      <SubjectCard
-                        key={subject.name}
-                        subject={subject.name}
-                        icon={subject.icon}
-                        color={subject.color}
-                        onClick={() => selectSubject(subject.name)}
-                      />
-                    ))}
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {SUBJECT_CONFIG.map((subject) => (
+                          <SubjectCard
+                            key={subject.name}
+                            subject={subject.name}
+                            icon={subject.icon}
+                            color={subject.color}
+                            onClick={() => selectSubject(subject.name)}
+                          />
+                        ))}
+                        
+                        {/* Folk Tales Entry Point */}
+                        <motion.button
+                          whileHover={{ y: -8 }}
+                          onClick={() => setState('FOLK_TALES')}
+                          className="cartoon-card p-6 bg-white border-accent hover:border-accent transition-all group relative overflow-hidden"
+                        >
+                          <div className="absolute -right-4 -top-4 w-24 h-24 bg-accent/10 rounded-full group-hover:scale-150 transition-transform" />
+                          <div className="relative z-10">
+                            <div className="w-14 h-14 bg-accent/20 rounded-2xl border-4 border-slate-900 flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform">
+                              <BookOpen className="text-accent" size={28} />
+                            </div>
+                            <h3 className="text-xl font-bold mb-1">Folk Tales</h3>
+                            <p className="text-xs text-slate-500">Traditional Nigerian stories & lessons</p>
+                            <div className="mt-4 flex items-center gap-2 text-accent font-bold text-sm">
+                              Explore Now <ArrowRight size={16} />
+                            </div>
+                          </div>
+                        </motion.button>
+                      </div>
                 </div>
 
                 <div className="space-y-6">
@@ -422,6 +442,24 @@ export default function App() {
                 onRestart={() => startLesson(selectedSubject!)}
                 onHome={() => setState('HOME')}
               />
+            </motion.div>
+          )}
+
+          {state === 'FOLK_TALES' && (
+            <motion.div 
+              key="folk-tales" 
+              initial={{ opacity: 0, y: 20 }} 
+              animate={{ opacity: 1, y: 0 }} 
+              exit={{ opacity: 0, y: -20 }}
+              className="max-w-7xl mx-auto p-4 sm:p-8"
+            >
+              <button 
+                onClick={() => setState('HOME')}
+                className="flex items-center gap-2 text-slate-500 hover:text-slate-900 mb-8 font-bold transition-colors"
+              >
+                <ArrowLeft size={20} /> Back to Home
+              </button>
+              <FolkTales teacher={user.currentTeacher} />
             </motion.div>
           )}
 
