@@ -56,26 +56,26 @@ export const LessonView: React.FC<LessonViewProps> = ({ subject, content, teache
   }, [content]);
 
   return (
-    <div className="max-w-4xl mx-auto p-6 flex flex-col items-center gap-8">
-      <div className="text-center space-y-2">
-        <h2 className="text-4xl font-bold font-display">{subject} Lesson</h2>
-        <p className="text-slate-500 font-medium">Learning with {teacher.name}</p>
+    <div className="max-w-6xl mx-auto p-4 sm:p-8 flex flex-col items-center gap-12">
+      <div className="text-center space-y-3">
+        <h2 className="text-5xl font-black font-display text-slate-900 tracking-tight">{subject} Lesson</h2>
+        <p className="text-slate-500 text-lg font-medium">Learning with {teacher.name}</p>
       </div>
 
-      <div className="grid md:grid-cols-[1fr_2fr] gap-12 items-center w-full">
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative w-full aspect-square bg-slate-900 rounded-3xl border-8 border-slate-800 overflow-hidden shadow-2xl group">
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
-            <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
-              <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse" />
-              <span className="text-white text-xs font-bold uppercase tracking-widest">Live Lesson</span>
+      <div className="grid lg:grid-cols-[1fr_1.5fr] gap-12 items-start w-full">
+        <div className="flex flex-col items-center gap-6 sticky top-8">
+          <div className="relative w-full aspect-square bg-slate-900 rounded-[3rem] border-2 border-white/10 overflow-hidden shadow-2xl group">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent z-10" />
+            <div className="absolute top-6 left-6 z-20 flex items-center gap-3 bg-black/20 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/10">
+              <div className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(244,63,94,0.5)]" />
+              <span className="text-white text-[10px] font-black uppercase tracking-[0.2em]">Live Lesson</span>
             </div>
             <div className="absolute inset-0 flex items-center justify-center">
               <AICharacter config={teacher} mood={isPlaying ? "talking" : "happy"} size="lg" />
             </div>
-            <div className="absolute bottom-4 left-4 z-20">
-              <p className="text-white font-bold text-sm">{teacher.name}</p>
-              <p className="text-white/60 text-xs">AI Virtual Teacher</p>
+            <div className="absolute bottom-8 left-8 z-20">
+              <p className="text-white font-black text-xl font-display">{teacher.name}</p>
+              <p className="text-white/60 text-xs font-bold uppercase tracking-widest">AI Virtual Teacher</p>
             </div>
           </div>
           
@@ -83,29 +83,33 @@ export const LessonView: React.FC<LessonViewProps> = ({ subject, content, teache
             onClick={() => speak(content)}
             disabled={isPlaying}
             className={cn(
-              "cartoon-button flex items-center gap-2",
-              isPlaying ? "bg-slate-100" : "bg-accent"
+              "cartoon-button flex items-center gap-3 py-4 px-10 shadow-xl transition-all",
+              isPlaying ? "bg-slate-100 text-slate-400" : "bg-amber-400 text-white shadow-amber-200"
             )}
           >
-            <Volume2 /> {isPlaying ? "Speaking..." : "Listen Again"}
+            <Volume2 className={cn("w-5 h-5", isPlaying && "animate-pulse")} /> 
+            <span className="font-bold text-lg">{isPlaying ? "Speaking..." : "Listen Again"}</span>
           </button>
         </div>
 
         <motion.div 
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="cartoon-card p-8 bg-white relative"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="cartoon-card p-10 sm:p-16 bg-white relative overflow-hidden min-h-[500px] flex flex-col justify-between"
         >
-          <div className="prose prose-xl prose-slate leading-relaxed">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full -mr-32 -mt-32" />
+          
+          <div className="prose prose-2xl prose-slate leading-relaxed relative z-10 font-medium text-slate-700">
             <Markdown>{content}</Markdown>
           </div>
           
-          <div className="mt-8 flex justify-end">
+          <div className="mt-16 flex justify-end relative z-10">
             <button 
               onClick={onStartQuiz}
-              className="cartoon-button bg-primary text-white flex items-center gap-2 group"
+              className="cartoon-button bg-primary text-white flex items-center gap-3 group py-4 px-12 shadow-xl shadow-primary/20"
             >
-              Start Quiz <ArrowRight className="group-hover:translate-x-1 transition-transform" />
+              <span className="font-bold text-xl">Start Quiz</span>
+              <ArrowRight className="group-hover:translate-x-2 transition-transform w-6 h-6" />
             </button>
           </div>
         </motion.div>

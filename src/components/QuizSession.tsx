@@ -328,50 +328,54 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 flex flex-col gap-8">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 bg-accent rounded-full border-4 border-slate-900 flex items-center justify-center font-bold">
+    <div className="max-w-6xl mx-auto p-4 sm:p-8 flex flex-col gap-10">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
+        <div className="flex items-center gap-5">
+          <div className="w-16 h-16 bg-amber-400 rounded-3xl shadow-lg shadow-amber-200 flex items-center justify-center font-black text-2xl text-white border-2 border-white/20">
             {currentIndex + 1}
           </div>
           <div>
-            <h2 className="text-2xl font-bold font-display">{subject} Quiz</h2>
-            <div className="flex gap-2 mt-1">
+            <h2 className="text-3xl font-black font-display text-slate-900">{subject} Quiz</h2>
+            <div className="flex gap-2 mt-2">
               <button 
                 onClick={() => setAnsweringMode('touch')}
-                className={cn(
-                  "text-[10px] px-2 py-0.5 rounded-full border-2 border-slate-900 font-bold transition-all",
-                  answeringMode === 'touch' ? "bg-secondary text-white" : "bg-white"
-                )}
+                  className={cn(
+                    "text-[10px] px-4 py-1.5 rounded-xl font-black uppercase tracking-widest transition-all border",
+                    answeringMode === 'touch' 
+                      ? "bg-slate-900 text-white border-slate-900 shadow-md" 
+                      : "bg-white text-slate-500 border-slate-100 hover:border-slate-200"
+                  )}
               >
                 Touch Mode
               </button>
-              <button 
-                onClick={() => setAnsweringMode('voice')}
-                className={cn(
-                  "text-[10px] px-2 py-0.5 rounded-full border-2 border-slate-900 font-bold transition-all",
-                  answeringMode === 'voice' ? "bg-primary text-white" : "bg-white"
-                )}
-              >
-                Voice Mode
-              </button>
+                  <button 
+                    onClick={() => setAnsweringMode('voice')}
+                    className={cn(
+                      "text-[10px] px-4 py-1.5 rounded-xl font-black uppercase tracking-widest transition-all border",
+                      answeringMode === 'voice' 
+                        ? "bg-primary text-white border-primary shadow-md shadow-primary/20" 
+                        : "bg-white text-slate-500 border-slate-100 hover:border-slate-200"
+                    )}
+                  >
+                    Voice Mode
+                  </button>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-full border-4 border-slate-900">
-          <Trophy className="text-yellow-500" />
-          <span className="font-bold">{score} / {questions.length}</span>
+        <div className="flex items-center gap-3 bg-white px-6 py-3 rounded-2xl shadow-sm border border-slate-100">
+          <Trophy className="text-amber-500 w-6 h-6" />
+          <span className="font-black text-xl text-slate-800">{score}<span className="text-slate-400 mx-1">/</span>{questions.length}</span>
         </div>
       </div>
 
-      <div className="grid md:grid-cols-[1fr_2fr] gap-8 items-start">
-        <div className="flex flex-col gap-4 sticky top-6">
+      <div className="grid lg:grid-cols-[1fr_2fr] gap-10 items-start">
+        <div className="flex flex-col gap-6 sticky top-8">
           {/* AI Teacher Preview */}
-          <div className="relative w-full aspect-square bg-slate-900 rounded-3xl border-8 border-slate-800 overflow-hidden shadow-xl">
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
-            <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
-              <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-              <span className="text-white text-[10px] font-bold uppercase tracking-widest">Teacher</span>
+          <div className="relative w-full aspect-square bg-slate-900 rounded-[2.5rem] border-2 border-white/10 overflow-hidden shadow-2xl">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent z-10" />
+            <div className="absolute top-6 left-6 z-20 flex items-center gap-2 bg-black/20 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/10">
+              <div className="w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
+              <span className="text-white text-[9px] font-black uppercase tracking-widest">Teacher</span>
             </div>
             <div className="absolute inset-0 flex items-center justify-center">
               <AICharacter 
@@ -382,21 +386,23 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
           </div>
 
           {/* Student Camera Preview */}
-          <div className="relative w-full aspect-video bg-slate-800 rounded-2xl border-4 border-slate-700 overflow-hidden shadow-lg group">
-            <div className="absolute top-2 left-2 z-30 flex items-center gap-1.5 bg-black/60 px-2 py-1 rounded-full backdrop-blur-md border border-white/10">
+          <div className="relative w-full aspect-video bg-slate-800 rounded-[2rem] border-2 border-white/5 overflow-hidden shadow-xl group">
+            <div className="absolute top-4 left-4 z-30 flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-xl backdrop-blur-md border border-white/10">
               <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-              <span className="text-white text-[9px] font-bold uppercase tracking-wider">Live Perception</span>
+              <span className="text-white text-[9px] font-black uppercase tracking-wider">Live Perception</span>
             </div>
             {!cameraActive ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-4 p-4 text-center">
-                <Camera size={32} />
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-4 p-6 text-center">
+                <div className="w-16 h-16 bg-white/5 rounded-3xl flex items-center justify-center border border-white/5">
+                  <Camera size={32} className="text-slate-500" />
+                </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-bold">Camera is Off</p>
-                  <p className="text-[10px] text-slate-400">We need your camera to see your smart smile!</p>
+                  <p className="text-sm font-bold text-slate-400">Camera is Off</p>
+                  <p className="text-[10px] text-slate-600 leading-relaxed">We use your camera to analyze your confidence and emotions!</p>
                 </div>
                 <button 
                   onClick={startCamera}
-                  className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-[10px] font-bold text-white border border-white/20 transition-all"
+                  className="px-6 py-2.5 bg-white/10 hover:bg-white/20 rounded-xl text-[10px] font-black uppercase tracking-widest text-white border border-white/10 transition-all"
                 >
                   Start Camera
                 </button>
@@ -410,27 +416,27 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
                   muted 
                   className="w-full h-full object-cover mirror"
                 />
-                <div className="absolute bottom-2 left-2 z-20 flex items-center gap-2 bg-black/40 px-2 py-1 rounded-full backdrop-blur-sm">
-                  <User size={12} className="text-white" />
-                  <span className="text-white text-[10px] font-bold uppercase tracking-widest">{studentName}</span>
+                <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-xl backdrop-blur-md border border-white/10">
+                  <User size={14} className="text-white" />
+                  <span className="text-white text-[10px] font-black uppercase tracking-widest">{studentName}</span>
                 </div>
                 {isListening && (
-                  <div className="absolute inset-0 bg-primary/10 flex items-center justify-center z-10 pointer-events-none">
-                    <div className="flex gap-1 items-end h-8">
+                  <div className="absolute inset-0 bg-primary/20 flex items-center justify-center z-10 pointer-events-none backdrop-blur-[2px]">
+                    <div className="flex gap-1.5 items-end h-12">
                       {[1, 2, 3, 4, 5].map(i => (
                         <motion.div
                           key={i}
-                          animate={{ height: [8, 24, 8] }}
-                          transition={{ repeat: Infinity, duration: 0.5, delay: i * 0.1 }}
-                          className="w-1 bg-primary rounded-full"
+                          animate={{ height: [12, 40, 12] }}
+                          transition={{ repeat: Infinity, duration: 0.6, delay: i * 0.1 }}
+                          className="w-1.5 bg-white rounded-full shadow-lg"
                         />
                       ))}
                     </div>
                   </div>
                 )}
                 {studentAnalyses.length > 0 && (
-                  <div className="absolute top-2 right-2 z-20 bg-accent/90 text-slate-900 px-2 py-1 rounded-lg text-[10px] font-bold shadow-lg animate-in fade-in slide-in-from-top-1">
-                    Emotion: {studentAnalyses[studentAnalyses.length - 1].emotion}
+                  <div className="absolute top-4 right-4 z-20 bg-emerald-500 text-white px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg animate-in fade-in slide-in-from-top-2 border border-white/20">
+                    {studentAnalyses[studentAnalyses.length - 1].emotion}
                   </div>
                 )}
               </>
@@ -438,42 +444,43 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
             <canvas ref={canvasRef} className="hidden" />
           </div>
 
-          <div className="cartoon-card p-4 bg-white text-sm italic w-full text-center">
+          <div className="cartoon-card p-5 bg-white text-sm font-medium italic w-full text-center border-slate-100 shadow-sm">
             {answeringMode === 'voice' ? (
               <p className="text-primary font-bold animate-pulse">"I'm listening for your voice, {studentName}!"</p>
             ) : (
-              <p>"I'm watching your progress, {studentName}!"</p>
+              <p className="text-slate-500">"I'm watching your progress, {studentName}!"</p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-8">
           <motion.div 
             key={currentIndex}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="cartoon-card p-8 bg-white"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="cartoon-card p-10 sm:p-14 bg-white relative overflow-hidden"
           >
-            <p className="text-2xl font-medium mb-8">{currentQuestion.text}</p>
+            <div className="absolute top-0 right-0 w-64 h-64 bg-slate-50 rounded-full -mr-32 -mt-32" />
+            <p className="text-3xl font-black text-slate-800 mb-12 relative z-10 leading-tight">{currentQuestion.text}</p>
             
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-4 relative z-10">
               {currentQuestion.options.map((option) => (
                 <button
                   key={option}
                   onClick={() => handleOptionClick(option)}
                   disabled={!!selectedOption}
                   className={cn(
-                    "cartoon-button text-left transition-all",
+                    "cartoon-button text-left py-6 px-8 transition-all border-2",
                     selectedOption === option 
-                      ? (isCorrect ? "bg-green-400" : "bg-red-400")
-                      : "bg-white hover:bg-slate-50",
-                    selectedOption && option === currentQuestion.correctAnswer && !isCorrect && "bg-green-200"
+                      ? (isCorrect ? "bg-emerald-500 text-white border-emerald-600 shadow-lg shadow-emerald-200" : "bg-rose-500 text-white border-rose-600 shadow-lg shadow-rose-200")
+                      : "bg-white border-slate-50 hover:border-primary/30 hover:bg-slate-50/50",
+                    selectedOption && option === currentQuestion.correctAnswer && !isCorrect && "bg-emerald-50 border-emerald-200 text-emerald-700"
                   )}
                 >
                   <div className="flex items-center justify-between">
-                    <span>{option}</span>
+                    <span className="font-bold text-xl">{option}</span>
                     {selectedOption === option && (
-                      isCorrect ? <CheckCircle2 /> : <XCircle />
+                      isCorrect ? <CheckCircle2 className="w-8 h-8" /> : <XCircle className="w-8 h-8" />
                     )}
                   </div>
                 </button>
@@ -484,17 +491,25 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
           <AnimatePresence>
             {showExplanation && (
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="cartoon-card p-6 bg-accent/20 border-accent"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="cartoon-card p-8 bg-amber-50 border-amber-100 relative overflow-hidden"
               >
-                <p className="font-bold mb-2">{teacher.name} says:</p>
-                <p>{currentQuestion.explanation}</p>
+                <div className="absolute top-0 right-0 w-32 h-32 bg-amber-100/50 rounded-full -mr-16 -mt-16" />
+                <div className="flex items-start gap-4 relative z-10">
+                  <div className="p-2 bg-white rounded-xl shadow-sm border border-amber-200">
+                    <Sparkles className="text-amber-500" />
+                  </div>
+                  <div>
+                    <p className="font-black text-amber-900 uppercase tracking-widest text-[10px] mb-2">{teacher.name} says:</p>
+                    <p className="text-amber-800 text-lg font-medium leading-relaxed">{currentQuestion.explanation}</p>
+                  </div>
+                </div>
                 <button 
                   onClick={nextQuestion}
-                  className="cartoon-button bg-primary text-white mt-4 flex items-center gap-2 ml-auto"
+                  className="cartoon-button bg-primary text-white mt-8 flex items-center gap-3 ml-auto py-3 px-8 shadow-lg shadow-primary/20 relative z-10"
                 >
-                  Next Question <ArrowRight />
+                  <span className="font-bold">Next Question</span> <ArrowRight className="w-5 h-5" />
                 </button>
               </motion.div>
             )}
@@ -504,36 +519,39 @@ export const QuizSession: React.FC<QuizSessionProps> = ({ subject, questions, st
             <button
               onClick={startListening}
               className={cn(
-                "cartoon-button self-center flex flex-col items-center gap-2 min-w-[200px]",
-                isListening ? "bg-red-500 text-white animate-pulse" : "bg-secondary text-white"
+                "cartoon-button self-center flex flex-col items-center gap-3 min-w-[280px] py-6 px-10 shadow-xl transition-all",
+                isListening ? "bg-rose-500 text-white animate-pulse border-rose-600 shadow-rose-200" : "bg-indigo-600 text-white border-indigo-700 shadow-indigo-200"
               )}
             >
-              <div className="flex items-center gap-2">
-                <Mic /> {isListening ? "Listening..." : "Answer with Voice"}
+              <div className="flex items-center gap-3">
+                <Mic className={cn("w-6 h-6", isListening && "animate-bounce")} /> 
+                <span className="font-bold text-xl">{isListening ? "Listening..." : "Answer with Voice"}</span>
               </div>
               {isListening && transcription && (
-                <p className="text-[10px] italic opacity-80">"{transcription}"</p>
+                <p className="text-xs font-medium italic opacity-80 bg-black/10 px-3 py-1 rounded-lg">"{transcription}"</p>
               )}
             </button>
           )}
 
           {!selectedOption && answeringMode === 'voice' && (
-            <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-4 py-8">
               <div className={cn(
-                "w-16 h-16 rounded-full flex items-center justify-center transition-all",
-                isListening ? "bg-red-500 text-white animate-ping" : "bg-slate-200 text-slate-400"
+                "w-24 h-24 rounded-[2rem] flex items-center justify-center transition-all border-4 shadow-2xl",
+                isListening ? "bg-rose-500 text-white animate-pulse border-rose-400 shadow-rose-200" : "bg-slate-50 text-slate-300 border-slate-100 shadow-none"
               )}>
-                <Mic size={32} />
+                <Mic size={48} />
               </div>
-              <p className="text-xs font-bold text-slate-500">
-                {isListening ? (transcription || "Speak now...") : "Waiting for you to speak..."}
-              </p>
-              <button 
-                onClick={startListening}
-                className="text-[10px] underline text-slate-400"
-              >
-                Click if I'm not hearing you
-              </button>
+              <div className="text-center space-y-2">
+                <p className="text-lg font-black text-slate-800 uppercase tracking-widest">
+                  {isListening ? (transcription || "Speak now...") : "Waiting for you..."}
+                </p>
+                <button 
+                  onClick={startListening}
+                  className="text-xs font-bold underline text-slate-400 hover:text-primary transition-colors"
+                >
+                  Click if I'm not hearing you
+                </button>
+              </div>
             </div>
           )}
         </div>
